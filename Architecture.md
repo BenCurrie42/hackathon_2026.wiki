@@ -10,9 +10,9 @@ Holy Sound turns a plain-English conversation about a church's Sunday into an Ab
 | Needs Live running | No (needs Live's install folder to copy stock devices) | Yes, with RigLink enabled as a Control Surface |
 | Input | `RigSpec` (Pydantic) | Commands over a local socket (`localhost:9877`) |
 | Output | `.als` bytes, a file you can email | Edits to the open set, no reopen |
-| Scope today | Tracks: name, type, input, devices, volume, pan | Tracks, mixer, routing, effects, songs (scenes, tempo, transpose), markers, stem import |
+| Scope today | Tracks: name, type, input, devices, volume, pan | Tracks, mixer, routing, effects, songs (scenes: add, move, tempo, transpose that keeps tempo), per-song clip gain and on/off, markers, stem import onto part tracks |
 
-The two do **not** share a vocabulary. RigLink does not consume `RigSpec`; see [Discrepancies](#discrepancies). Details: [file-renderer.md](File-Renderer), [riglink.md](RigLink), [cli-and-live-control.md](CLI-and-Live-Control).
+The two do **not** share a vocabulary. RigLink does not consume `RigSpec`; see [Discrepancies](#discrepancies). Details: [File renderer](File-Renderer), [RigLink](RigLink), [CLI and live control](CLI-and-Live-Control).
 
 ## How the pieces connect
 
@@ -32,7 +32,10 @@ flowchart LR
     W -->|.als download| V
     CLI[rig.py CLI] --> LC
     AC --> AF[app/audio_files.py<br/>app/song_map.py]
+    AC --> PT[app/parts.py<br/>app/mixdown.py<br/>app/tidy.py]
+    S --> SK[app/song_key.py<br/>app/vendor_set.py]
     AC --> M[(~/.holysound/*.json)]
+    PT --> PD[(~/Music/Holy Sound/Parts)]
     FL[app/fake_live.py] -.stands in for.-> L
 ```
 
@@ -42,7 +45,9 @@ Flow of one request:
 2. The volunteer presses Apply. Each action executes through the shared RigLink connection (`app/live.py`).
 3. With Live closed, `Server.export` (`app/server.py`) calls `to_rigspec` (`app/actions.py`), which keeps only `AddTrack` actions, and `render()` returns a `.als` for download. Anything the file cannot hold becomes a note shown to the user.
 
-Pages: [web-server-api.md](Web-Server-API), [assistant-and-actions.md](Assistant-And-Actions), [audio-analysis-and-memory.md](Audio-Analysis-And-Memory), [frontend.md](Frontend).
+When the volunteer imports a folder of stems, `App.import_folder` also attaches a part plan (`app/parts.py`), a key guess per song (`app/song_key.py`) and, if the folder has a vendor's `.als`, what it says (`app/vendor_set.py`). The assistant answers with one `import_part` per part per song; several stems for one part are mixed into one file (`app/mixdown.py`). See [Part tracks, imports, key and transpose](Part-Tracks-And-Imports).
+
+Pages: [Web server API](Web-Server-API), [Assistant and actions](Assistant-And-Actions), [Audio analysis and memory](Audio-Analysis-And-Memory), [Frontend](Frontend).
 
 ## Module map
 
@@ -63,12 +68,17 @@ Pages: [web-server-api.md](Web-Server-API), [assistant-and-actions.md](Assistant
 | `app/actions.py` | Proposable actions and how each runs; `to_rigspec` |
 | `app/live.py` | Shared, self-reconnecting RigLink connection |
 | `app/audio_files.py` | Folder browsing, WAV/AIFF level measurement |
+| `app/parts.py` | The church's fixed part tracks and which part a stem belongs to |
+| `app/mixdown.py` | Sums a part's stems into one 24-bit WAV (stdlib) |
+| `app/tidy.py` | Folds a track-per-stem set into part tracks |
+| `app/song_key.py` | Guesses a song's key from its pitched stems (stdlib) |
+| `app/vendor_set.py` | Reads a vendor's one-song `.als` (tempo, sections, stems); read only |
 | `app/room.py` | Room memory, `room.json` |
 | `app/song_map.py` | Reads a song's stems as text (sections, tempo, likely lead vocal) |
-| `app/folders.py` | Mixer folders and remembered moves, `folders.json` |
+| `app/folders.py` | Mixer folders, remembered moves, and which tracks keep their key on transpose; `folders.json` |
 | `app/fake_live.py` | In-memory stand-in for Live + RigLink (`--fake-live`, tests) |
 | `app/static/` | HTML/CSS/JS, served as-is |
-| `tests/` | `unittest` suite (`test_app.py`, `test_providers.py`); needs neither Live nor an API key |
+| `tests/` | `unittest` suite (`test_app.py`, `test_providers.py`, `test_write_als.py`); needs neither Live nor an API key |
 | `templates/` | Reference Live sets; read-only fixtures |
 | `docs/` | `td_next.md` (ranked gaps) and this documentation |
 
@@ -76,8 +86,9 @@ Pages: [web-server-api.md](Web-Server-API), [assistant-and-actions.md](Assistant
 
 - **The Rig Spec is the product.** `RigSpec` describes a session in human terms; backends are replaceable around it.
 - **Intent, never parameters.** The model says "Compressor"; the renderer picks a stock preset. RigLink likewise never writes raw device parameters: volume and sends are set in dB by searching the parameter's own `str_for_value()` text, so Live's fader law is the only conversion.
-- **Invalid states are unrepresentable.** The model hands over a whole spec and never calls `add_track()`, so it cannot break Live's structural invariants. The renderer also checks them before writing (see [file-renderer.md](File-Renderer#invariants-and-where-they-are-enforced)).
+- **Invalid states are unrepresentable.** The model hands over a whole spec and never calls `add_track()`, so it cannot break Live's structural invariants. The renderer also checks them before writing (see [File renderer](File-Renderer#invariants-and-where-they-are-enforced)).
 - **Audience is a volunteer, not an engineer.** No JSON in the UI, no CLI, errors as sentences. Actions require an explicit Apply.
+- **Every song uses the same part tracks.** Never a track per stem; several stems for one part are mixed into one file. A song's own mix lives in its clips (clip gain and clip on/off), not in faders or mutes. See [Part tracks, imports, key and transpose](Part-Tracks-And-Imports).
 - **Stock Ableton devices only**, and dependencies limited to lxml, pydantic, typer, anthropic. The web server is stdlib `http.server`; OpenCode Go's Chat-format models go over stdlib `urllib`, its Anthropic-format models over the `anthropic` SDK.
 
 ## Runtime files
@@ -85,10 +96,12 @@ Pages: [web-server-api.md](Web-Server-API), [assistant-and-actions.md](Assistant
 | File | Written by | Contents |
 |---|---|---|
 | `~/.holysound/room.json` | `app/room.py` | Room memory (interface, who is on which input, outputs) |
-| `~/.holysound/folders.json` | `app/folders.py` | Remembered moves between mixer folders |
+| `~/.holysound/folders.json` | `app/folders.py` | Remembered moves between mixer folders, and per-track "changes with the song key" choices |
+| `~/.holysound/imports.json` | `app/server.py` | Imported folders and their file paths, so a folder need not be imported again |
+| `~/Music/Holy Sound/Parts/<song>/<part>.wav` | `app/mixdown.py` | Mixed parts (under `$HOLYSOUND_HOME/Parts` if set); originals are never touched |
 | `.env` (repo root) | the user | `ANTHROPIC_API_KEY` or `HOLYSOUND_PROVIDER`/`OPENCODE_API_KEY`/`HOLYSOUND_MODEL`; read by `load_dotenv` in `app/server.py` using `setdefault`, so real env vars win |
 
-`$HOLYSOUND_HOME` overrides the `~/.holysound` directory for both JSON files.
+`$HOLYSOUND_HOME` overrides the `~/.holysound` directory for the JSON files and the Parts folder.
 
 ## Running things
 
@@ -107,7 +120,7 @@ uv run rig.py status               # is Live connected?
 uv run python -m unittest
 ```
 
-Editing RigLink requires quitting and reopening Live (it is imported once; symptom is `unknown cmd`). Client and `rig.py` edits do not. More in [testing-and-development.md](Testing-And-Development).
+Editing RigLink requires quitting and reopening Live (it is imported once; symptom is `unknown cmd`). Client and `rig.py` edits do not. More in [Testing and development](Testing-And-Development); first-time setup in [Getting started](Getting-Started).
 
 ## Discrepancies
 

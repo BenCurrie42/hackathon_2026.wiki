@@ -2,7 +2,7 @@
 
 The web app is a stdlib `http.server` process (`app/server.py`) that serves static files from `app/static/`, exposes a small JSON API over Live and the assistant conversation, and streams assistant replies over server-sent events. Live access goes through one shared, self-healing RigLink connection (`app/live.py`); `app/fake_live.py` stands in for Live when there is none.
 
-Related pages: [architecture.md](Architecture), [riglink.md](RigLink), [cli-and-live-control.md](CLI-and-Live-Control), [assistant-and-actions.md](Assistant-And-Actions), [file-renderer.md](File-Renderer), [frontend.md](Frontend), [testing-and-development.md](Testing-And-Development).
+Related pages: [Architecture](Architecture), [RigLink](RigLink), [CLI and live control](CLI-and-Live-Control), [Assistant and actions](Assistant-And-Actions), [Part tracks and imports](Part-Tracks-And-Imports), [File renderer](File-Renderer), [Frontend](Frontend), [Testing and development](Testing-And-Development).
 
 ## Starting it
 
@@ -28,7 +28,7 @@ Environment: `load_dotenv()` reads `.env` from the repo root with `os.environ.se
 | Variable | Used by |
 | --- | --- |
 | `ANTHROPIC_API_KEY`, `HOLYSOUND_MODEL`, `HOLYSOUND_EFFORT`, `HOLYSOUND_PROVIDER`, `OPENCODE_API_KEY`, `HOLYSOUND_BASE_URL` | `app/providers.py` (see [assistant-and-actions.md](Assistant-And-Actions) and `.env.example`) |
-| `HOLYSOUND_HOME` | Directory for `room.json`, `folders.json`; `imports.json` sits next to `room.json`. Default `~/.holysound`. |
+| `HOLYSOUND_HOME` | Directory for `room.json`, `folders.json`; `imports.json` sits next to `room.json`. Default `~/.holysound`. Mixed parts go to `$HOLYSOUND_HOME/Parts` (default `~/Music/Holy Sound/Parts`). |
 
 The server is `ThreadingHTTPServer` with `daemon_threads = True`. Real Live is always expected at `127.0.0.1:9877` (`LiveLink` defaults); only `--fake-live` changes the port. There is no flag to point at a different Live host.
 
@@ -48,7 +48,8 @@ flowchart LR
 - `App` holds all state and logic; `make_handler(app)` returns a `BaseHTTPRequestHandler` subclass closed over it. Handlers contain routing only.
 - `App.state()` is the single payload most endpoints return. Keys: `live` (`connected`, `snapshot`, `message`), `ai` (`ready`, `message`), `chat` (transcript, proposals expanded via `describe_proposal`), `busy`, `usage`, `colors`, `folders`, `room`, `activity`, `demo`.
 - `activity` lists tracks the assistant touched in the last `AI_GLOW_SECONDS` (3 s); `App.touch` is passed to `run_all` as `on_touch`.
-- Snapshot tracks get a `folder` field added by `App.with_folders` (see [audio-analysis-and-memory.md](Audio-Analysis-And-Memory)).
+- Snapshot tracks get a `folder` field and a `keeps_key` field (true if a song transpose leaves the track alone) added by `App.with_folders` (see [Audio analysis and memory](Audio-Analysis-And-Memory)).
+- `App` takes a `parts_dir` (where mixed parts are written; `None` means the default above) and passes it to `run_all`. Imported folders are remembered in `imports.json` (folder name to file count, and file id to path, saved as strings) and loaded at start.
 
 ## Access control
 
@@ -88,16 +89,17 @@ All bodies are JSON objects (`{}` is assumed when empty).
 | Path | Request body | Response | Errors |
 | --- | --- | --- | --- |
 | `/api/chat` | `{"message": str}` | `App.state()` after the assistant finishes (the call blocks for the whole turn) | 400 empty message; 400 if `chat.busy`; 503 `AssistantUnavailable` (no API key etc.) |
-| `/api/import` | `{"folder": str, "note"?: str}` | `App.state()` | 400 empty folder / no audio found / unreadable folder / busy; 503 as above |
+| `/api/import` | `{"folder": str, "note"?: str}` | `App.state()` | 400 empty folder / no audio found / unreadable folder / busy; 503 as above. Sends the assistant the measurements plus `<parts>`, `<song_keys>` and, if matched, a `<vendor_set>` block (`App.import_folder`, `song_keys`, `vendor_song`). |
 | `/api/room` | `{"add"?: str, "remove"?: int}` | `App.state()` | 400 if memory unavailable |
 | `/api/track-folder` | `{"track": str, "folder": str\|null}` | `App.state()` | 400 missing track or invalid folder |
+| `/api/track-key` | `{"track": str, "follows": bool}` | `App.state()` | 400 "Say which track." if `track` is empty. Saves whether a song transpose moves this track (`FolderMemory.set_follows_key`). |
 | `/api/reset` | `{}` | `App.state()` after `chat.reset()` | none |
 | `/api/proposals/<id>/apply` | `{}` | `App.state()` | 400 if proposal missing or not pending; 503 if Live unreachable |
 | `/api/proposals/<id>/dismiss` | `{}` | `App.state()` | 400 as above |
 | `/api/live` | `{"cmd": str, "args"?: object}` | `{"result": <RigLink result>, "live": <live_state>}` | 400 `The app can't do that from here.` if `cmd` is not in `DIRECT_COMMANDS`; 400 on bad args or RigLink error; 503 Live unreachable |
 | anything else | n/a | n/a | 404 `Not found.` |
 
-`/api/live` is the mixer's direct line, bypassing the assistant. Whitelist (`DIRECT_COMMANDS`): `set_volume`, `set_pan`, `set_mute`, `set_solo`, `set_send`, `set_tempo`, `play`, `stop`, `fire_scene`, `load_device`, `delete_device`, `set_track_name`, `create_scene`, `set_scene`, `set_routing`, `create_audio_track`, `create_midi_track`, `create_return_track`, `get_routing`, `set_track_color`, `set_clip_gain`, `transpose_song`. `args` are splatted as keyword arguments into `LiveLink.call`, so a wrong argument name surfaces as a `TypeError` and a 400 ("The page asked Live for something it didn't understand"). `set_track_name` also renames the track in `FolderMemory` so a manual folder move follows the track.
+`/api/live` is the mixer's direct line, bypassing the assistant. Whitelist (`DIRECT_COMMANDS`): `set_volume`, `set_pan`, `set_mute`, `set_solo`, `set_send`, `set_tempo`, `play`, `stop`, `fire_scene`, `load_device`, `delete_device`, `set_track_name`, `create_scene`, `set_scene`, `set_routing`, `create_audio_track`, `create_midi_track`, `create_return_track`, `get_routing`, `set_track_color`, `set_clip_gain`, `set_clip_active`, `transpose_song`. For `transpose_song` the server fills in `skip_tracks` itself from `FolderMemory.kept_tracks`, so click, guide and any track opted out keep their key. `args` are splatted as keyword arguments into `LiveLink.call`, so a wrong argument name surfaces as a `TypeError` and a 400 ("The page asked Live for something it didn't understand"). `set_track_name` also renames the track in `FolderMemory` so a manual folder move follows the track.
 
 Apply is serialised by `App._apply_lock` (a laptop and a phone can both press Apply). After a proposal containing a `Listen` action, `App.apply` calls `chat.follow_up(self.notes())` so the assistant reads the measurements.
 
@@ -182,7 +184,7 @@ An in-memory Live Set speaking RigLink's newline-delimited JSON protocol on a TC
 - `serve(host, port, latency=0.05)` runs a `ThreadingTCPServer` on a daemon thread and returns `(server, fake_set)`. `port=0` picks a free port (read `server.server_address[1]`). `latency` sleeps before each reply to imitate Live answering from `update_display` at about 10 Hz. Tests pass `latency=0`.
 - `python -m app.fake_live` runs it standalone on `127.0.0.1:9877`, so `rig.py` or a normally started app can talk to it.
 
-Simulated: tracks (audio, MIDI, returns, with default A-Reverb and B-Delay returns), mixer (dB volume clamped to -70..+6, pan, mute, solo, sends), routing options (Ext. In, Master, Ext. Out etc.), stock devices and a few presets (`load_device` sleeps 0.3 s), scenes with tempo, locators, `import_audio` (reads the real file via `app.audio_files.measure`, so imports need real WAV/AIFF), `set_clip_gain`, `transpose_song`, `song_files`, fake meters (random jitter around a level derived from clip loudness, gain and fader), `get_snapshot`, play/stop/fire_scene.
+Simulated: tracks (audio, MIDI, returns, with default A-Reverb and B-Delay returns), mixer (dB volume clamped to -70..+6, pan, mute, solo, sends), routing options (Ext. In, Master, Ext. Out etc.), stock devices and a few presets (`load_device` sleeps 0.3 s), scenes with tempo, locators, `import_audio` (reads the real file via `app.audio_files.measure`, so imports need real WAV/AIFF), `set_clip_gain`, `set_clip_active`, `delete_clip`, `move_scene`, `create_scene` at an index, `transpose_song` (with `skip_tracks`), `song_files`, fake meters (random jitter around a level derived from clip loudness, gain and fader), `get_snapshot`, play/stop/fire_scene.
 
 Used by: `--fake-live` (demo mode), and `tests/test_app.py` (`FakeLiveCase` and others start `serve(port=0, latency=0)` per test). See [testing-and-development.md](Testing-And-Development).
 
@@ -192,7 +194,7 @@ Fidelity gaps (the module says it is "not a model of Live's behaviour"; do not r
 - Volume is stored as dB directly, with no fader law or binary search.
 - Meters are random, with no first-play bogus readings like real Live.
 - Device list is a fixed small set; real Live exposes the full browser and rack internals. Presets are a handful per device. Compressor/Reverb etc. do nothing.
-- `transpose_song` only stores a number; it does not model whether pitch changes speed (an open question in CLAUDE.md).
+- `transpose_song` only stores a number per clip (0 for skipped tracks); it does not model warping or speed. New audio tracks have No Input, as RigLink makes them.
 - `import_audio` ignores warping/start-marker quirks; `delete_scene` and clip slots are simplified. There is no arrangement view; locators are a plain list.
 - `get_snapshot` always exists, so the "older RigLink" fallback in `LiveLink` is never hit against the fake in demo mode.
 - Nothing is persisted; state resets when the process ends.

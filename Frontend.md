@@ -1,6 +1,6 @@
 # Frontend
 
-The web page for Holy Sound: a chat pane and a mixer/songs/room pane, served as three static files from `app/static/` (`index.html`, `app.js`, `app.css`). No framework, no bundler, no npm. The JSON API it talks to is in [web-server-api.md](Web-Server-API); the actions it renders as cards are in [assistant-and-actions.md](Assistant-And-Actions).
+The web page for Holy Sound: a chat pane and a mixer/songs/room pane, served as three static files from `app/static/` (`index.html`, `app.js`, `app.css`). No framework, no bundler, no npm. The JSON API it talks to is in [Web server API](Web-Server-API); the actions it renders as cards are in [Assistant and actions](Assistant-And-Actions). The volunteer's view of these screens is [Weekly workflow](Weekly-Workflow).
 
 ## Files and serving
 
@@ -42,7 +42,7 @@ Top to bottom, in section-comment order:
 | Chat | `renderChat`, `send`, `bubble`, `thoughts`, `markdownLite`, `proposalCard`, `act`, `exportProposal` |
 | Streaming reply | `listen()` (EventSource), `startReply`, `paintReply`, `reply` |
 | Assistant activity | `noteActivity`, `paintActivity` |
-| Mixer | `renderMixer`, `buildMixerGroups`, `ensureGroup`, `placeStrips`, `createStrip`, `updateStrip`, `slider`, `paintMeter`, `moveTrack` |
+| Mixer | `renderMixer`, `renderMixSong`, `songClip`, `buildMixerGroups`, `ensureGroup`, `placeStrips`, `createStrip`, `updateStrip`, `slider`, `paintMeter`, `moveTrack` |
 | Dialogs | `openDeviceDialog`, `openColorDialog`, `openImportDialog`, `showFolder` |
 | Songs | `renderSongs`, `songRow`, `transposer` |
 | Room | `renderRoom` |
@@ -63,6 +63,7 @@ Module-level `let`s, no store:
 | `holding` | `WeakSet` of range inputs the user is touching. Polling won't overwrite them. |
 | `openThoughts` | Ids of chat entries whose "Thinking" is expanded. |
 | `currentTab` | `"mixer"`, `"songs"` or `"room"`. |
+| `mixSong` | Scene index picked in **Song mix**, or `null` for every track. Remembered per browser in `localStorage["holysound-mix-song"]` (try/catch). Reset to `null` if that song no longer exists. |
 
 ### Event flow
 
@@ -96,6 +97,7 @@ All through `api()`: GET when no body, else JSON POST. Non-2xx responses throw a
 | `POST /api/reset` | "Start a new conversation" (after `confirm()`). |
 | `POST /api/room` `{add}` or `{remove}` | Room tab: Save and the per-fact delete button. |
 | `POST /api/track-folder` `{track, folder}` | `moveTrack()`: drag a strip to a folder, or the strip's Folder select. |
+| `POST /api/track-key` `{track, follows}` | The strip's **Changes with the song key** checkbox (in More). Returns state. |
 | `GET /api/devices` | First open of the add-effect dialog, cached in `stockDevices`. |
 | `GET /api/presets?device=` | Each time the effect select changes. Failures are ignored. |
 | `POST /api/live` `{cmd, args}` | `liveCmd()`: every direct control. Returns `{result, live}`. |
@@ -110,7 +112,7 @@ All through `api()`: GET when no body, else JSON POST. Non-2xx responses throw a
 | Output routing (loaded when "More" opens) | `get_routing`, `set_routing` |
 | Effects | `load_device`, `delete_device` |
 | Songs | `create_scene`, `set_scene` (name or bpm), `fire_scene`, `transpose_song` |
-| Clip level | `set_clip_gain` |
+| Clip level, per song | `set_clip_gain`, `set_clip_active` (Song mix) |
 
 The server only accepts commands in `DIRECT_COMMANDS` (`app/server.py`). A new control needs its command added there.
 
@@ -142,9 +144,18 @@ Composer behaviour: Enter sends and Shift+Enter inserts a newline on a fine poin
 - **Faders, pan, sends, clip gain.** All use `slider(input, output, command, format)`. It updates the readout and fill locally on `input`, throttles `liveCmd` to about one per 150 ms with a trailing call, and sends a final value on `change`. `holding` keeps the control from being overwritten by polls for 1.2 s after release. Fader range is -70 to +6 dB (0.5 step). Pan is -1 to 1 and displays `C`, `25L` and so on. Clip gain is -24 to +12. Display text comes from the server's `row.volume` / `row.pan` strings, with `-` replaced by a true minus.
 - **Mute / solo.** `aria-pressed` toggles. The strip dims when muted.
 - **Name.** An input committed on `change` (`set_track_name`). The server also renames the track in folder memory. `updateStrip` won't overwrite a name that has focus.
-- **"More".** A `<details>` holding effect chips (with a confirm before removal), clip chips per song, sends, per-song clip gain, the folder select, and output routing. Routing is fetched lazily with `get_routing` on first open and again after the type changes.
+- **"More".** A `<details>` holding effect chips (with a confirm before removal), clip chips per song, sends, per-song clip gain, the folder select, the **Changes with the song key** checkbox, and output routing. Routing is fetched lazily with `get_routing` on first open and again after the type changes.
 - **Meters.** There is no separate meter request. `row.meter.peak` (0 to 1, peak since last poll) arrives in each snapshot. `paintMeter` sets the bar height and classes `warm` (≥ 0.8) and `hot` (≥ 0.95), and hides the meter when the reading is null. The master meter in the header uses the same function. Polling speeds up to 600 ms while `song.is_playing`.
 - **Assistant activity.** `state.activity` is a list of `{track, ms}`. `noteActivity` stores an expiry per lower-cased track name, and `paintActivity` toggles `.ai-active` (a travelling light) on matching strips and schedules its own expiry.
+
+### Song mix
+
+The **Song mix** select at the top of the Mixer tab lists the songs that have names (`1. Way Maker`) plus "Every track". With a song picked:
+
+- `buildMixerGroups` keeps only tracks that have an audio clip in that song (`songClip(row)`); returns are hidden.
+- Each strip shows a `.song-mix` row: an **On/Off** toggle and a level slider (-24 to +12 dB, step 0.5). The slider sends `set_clip_gain {track_index, scene_index, db}`. The toggle sends `set_clip_active {track_index, scene_index, on}`; `clip.active === false` dims the strip (`.song-off`).
+- Both are saved in the song's clips, so Live applies them when the song starts, with or without the page open. The faders stay the live mix shared by every song.
+- Old RigLink: `set_clip_active` fails with `unknown cmd`; restart Live.
 
 ### Songs tab and transpose
 
@@ -153,7 +164,7 @@ Composer behaviour: Enter sends and Shift+Enter inserts a newline on a fine poin
 `transposer(scene)`:
 
 - **Old RigLink:** if the scene object has no `transpose` key, the control is `hidden`. An older RigLink doesn't report keys, and Live must be restarted to load new RigLink code (see [riglink.md](RigLink)).
-- **Values:** `scene.transpose` is an integer from -12 to 12, or `null` when clips in the song disagree, shown as "Mixed". 0 shows "Original". The value button resets to 0. Minus and plus step by one semitone and disable at ±12. A non-zero key adds `.shifted` for highlighting.
+- **Values:** `scene.transpose` is an integer from -12 to 12, or `null` when clips in the song disagree, shown as "Mixed". 0 shows "Original". The value button resets to 0. Minus and plus step by one semitone and disable at ±12. A non-zero key adds `.shifted` for highlighting. The server applies the transpose to every audio clip in the song except tracks that keep their key (click, guide, count, SMPTE by default, or per the strip's checkbox), and the song keeps its tempo. The strip's **Changes with the song key** checkbox is hidden for returns and MIDI tracks and is checked when `!row.keeps_key`.
 - **Quick presses:** `set(n)` updates the local `key` and redraws first, then sends `transpose_song {scene_index, semitones: n}` as an absolute value. A fast second press therefore counts from the new key and not from the stale poll value. On error, or if the result reports `!r.clips` (no audio clips, with a toast), it rolls back to the previous key.
 - **Redraw caveat:** the closure's `key` lives until the next time `renderSongs` rebuilds the row, which happens when `snap.scenes` changes.
 
@@ -205,4 +216,4 @@ Error strings come from the server as full sentences, matching the project rule 
 - The meter is described in the code comment as "peak since the last poll", but the page does nothing to compute that. It displays whatever `meter.peak` the server sends. Whether it is a true since-last-poll peak is determined by RigLink/`app/live.py`, not verified here. See [riglink.md](RigLink).
 - No JS test coverage was found for `app.js`.
 
-See also: [architecture.md](Architecture), [cli-and-live-control.md](CLI-and-Live-Control), [audio-analysis-and-memory.md](Audio-Analysis-And-Memory).
+See also: [Architecture](Architecture), [CLI and live control](CLI-and-Live-Control), [Audio analysis and memory](Audio-Analysis-And-Memory).
