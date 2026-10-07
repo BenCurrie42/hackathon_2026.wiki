@@ -1,6 +1,6 @@
 # Audio analysis and memory
 
-Four stdlib-only modules in `app/` give the assistant ears and a memory: `audio_files.py` (browse folders, parse WAV/AIFF, measure levels), `song_map.py` (turn a song's stems into a text report), `room.py` (remembered room facts) and `folders.py` (mixer folder classification, remembered moves, and which tracks keep their key on transpose). Three more analyse a song at import time (`song_key.py`, `vendor_set.py`) or build its part tracks (`parts.py`, `mixdown.py`); they are covered in [Part tracks, imports, key and transpose](Part-Tracks-And-Imports). The assistant cannot hear, so everything here converts audio or state into text or numbers it can read. See [Assistant and actions](Assistant-And-Actions) for how the output is used and [Web server API](Web-Server-API) for the endpoints.
+Four stdlib-only modules in `app/` give the assistant ears and a memory: `audio_files.py` (browse folders, parse WAV/AIFF, measure levels), `song_map.py` (turn a song's stems into a text report), `room.py` (remembered room facts) and `folders.py` (mixer folder classification, remembered moves, and which tracks keep their key on transpose). Four more analyse a song at import time (`song_key.py`, `vendor_set.py`) or build its part tracks (`parts.py`, `mixdown.py`); they are covered in [Part tracks, imports, key and transpose](Part-Tracks-And-Imports). Per-song mixes and checkpoints (`song_mixes.py`) are covered in [Web server API](Web-Server-API). The assistant cannot hear, so everything here converts audio or state into text or numbers it can read. See [Assistant and actions](Assistant-And-Actions) for how the output is used and [Web server API](Web-Server-API) for the endpoints.
 
 ```mermaid
 flowchart LR
@@ -195,5 +195,5 @@ Consequences:
 
 - CLAUDE.md says `app/audio_files.py` measures "90th percentile of 0.4 s windows" and `stem_level` "active RMS". Both true, but the silence floors differ (-60 vs -50 dBFS), which CLAUDE.md does not mention.
 - CLAUDE.md describes `stem_level.py` as only driving `song import`; `fake_live.py` and the assistant use `audio_files` instead, so the app never uses `stem_level`.
-- `HOLYSOUND_HOME` (used by `room.py`, `folders.py`, `imports.json` and the Parts folder) is not in CLAUDE.md, which mentions only `~/.holysound/room.json`.
+- `HOLYSOUND_HOME` (used by `room.py`, `folders.py`, `song_mixes.py`, `imports.json` and the Parts folder) is not in CLAUDE.md, which names the `~/.holysound/` files (`room.json`, `folders.json`, `song_mixes.json`) but not the override.
 - `app/mixdown.py` and `app/song_key.py` read audio through `audio_files` too, so they follow its WAV/AIFF support; `live_control/stem_level.py` is still the separate measure `rig.py song import` uses for clip gain.

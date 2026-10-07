@@ -2,20 +2,24 @@
 
 **Using it**
 
-- [Getting Started](Getting-Started)
-- [Weekly Workflow](Weekly-Workflow)
-- [CLI and Live Control](CLI-and-Live-Control)
+- [Getting started](Getting-Started)
+- [Weekly workflow](Weekly-Workflow)
+- [CLI and live control](CLI-and-Live-Control)
 - [Troubleshooting](Troubleshooting)
 
-**Developers**
+**Developer documentation**
 
 - [Architecture](Architecture)
-- [Part Tracks and Imports](Part-Tracks-And-Imports)
-- [File Renderer](File-Renderer)
-- [Ableton Format Notes](Ableton-Format-Notes)
+- [Part tracks, imports, key and transpose](Part-Tracks-And-Imports)
+- [File renderer](File-Renderer)
+- [Ableton format notes](Ableton-Format-Notes)
 - [RigLink](RigLink)
-- [Web Server API](Web-Server-API)
-- [Assistant And Actions](Assistant-And-Actions)
-- [Audio Analysis And Memory](Audio-Analysis-And-Memory)
+- [Web server API](Web-Server-API)
+- [Assistant and actions](Assistant-And-Actions)
+- [Audio analysis and memory](Audio-Analysis-And-Memory)
 - [Frontend](Frontend)
-- [Testing And Development](Testing-And-Development)
+- [Testing and development](Testing-And-Development)
+
+**Planning**
+
+- [Holy Sound for Agents of Flourishing](Agents-Of-Flourishing)

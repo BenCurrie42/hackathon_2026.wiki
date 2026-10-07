@@ -8,7 +8,7 @@ How to install Holy Sound and open it for the first time. You do not need to kno
 - Ableton Live 12. (The format facts were verified on Live 12.4.5; RigLink was probed on 12.4.6.)
 - An Anthropic API key, or an [OpenCode Go](https://opencode.ai/docs/go/) key.
 
-You can chat, plan and download a session file without Live running. To change a set that is open in Live, you need RigLink (below).
+You can chat, plan and save new tracks as an Ableton file without Ableton running. To change a set that is open in Ableton, you need RigLink (below).
 
 ## Install
 
@@ -20,7 +20,7 @@ ln -s "$PWD/ableton_script/RigLink" ~/Music/Ableton/User\ Library/Remote\ Script
 cp .env.example .env            # then paste your API key into .env
 ```
 
-Then in Live, open Preferences, Link/MIDI, and pick **RigLink** as a Control Surface. RigLink listens on `localhost:9877`.
+Then in Ableton, open **Settings**, then **Link, Tempo & MIDI**, and under Control Surface pick **RigLink**. RigLink listens on `localhost:9877`. The app shows the same three steps whenever Ableton isn't connected.
 
 ### Using OpenCode Go instead of Anthropic
 
@@ -32,7 +32,7 @@ OPENCODE_API_KEY=your-key
 HOLYSOUND_MODEL=kimi-k3    # optional, kimi-k3 is the default
 ```
 
-`uv run python -m app --list-models` lists the models available right now. A few (Grok, the GPT ones) speak a format Holy Sound does not support, and it says so if you pick one. Claude is what the project is tested against. Provider details: [Assistant and actions](Assistant-And-Actions).
+`uv run python -m app --list-models` lists the models available right now. A few (Grok, the GPT ones) speak a format Holy Sound does not support, and it says so if you pick one. Claude is what the project is tested against. Provider details: [assistant-and-actions.md](Assistant-And-Actions).
 
 ## Run it
 
@@ -43,23 +43,33 @@ uv run python -m app --fake-live   # no Ableton needed: a pretend set to play wi
 ```
 
 - `--lan` generates a random key and prints a link ending in `?key=...`. A phone must open that link once; after that it is remembered in a cookie. Without `--lan`, only the computer running the app can connect.
-- `--fake-live` runs against an in-memory set. The page says "Demo set, not Ableton" so nobody mistakes it for the real thing. Imports still need real audio files.
-- `uv run rig.py status` checks that Live is connected.
+- `--fake-live` runs against an in-memory set. The top of the page says "Demo set, not Ableton" so nobody mistakes it for the real thing. Imports still need real audio files.
+- `--no-browser` starts it without opening a browser window. `--port` picks another port.
+- `uv run rig.py status` checks that Ableton is connected.
 
-If Live is not open, the page still opens. You can chat and plan, and a proposal that adds tracks can be downloaded as a `.als` instead of applied. See [Weekly workflow](Weekly-Workflow).
+## What you see
+
+The top bar shows whether Ableton is connected ("Ableton connected" with the number of tracks, or "Ableton isn't connected"), and, once it is, **Play**, the tempo in BPM and the overall **Main** level.
+
+- **Left: the chat.** On a fresh start it shows the coming Sunday's date, a line about your set, and a few things to try, including **Import song files from a folder**. Type what you want under it and press **Send**.
+- **Right: your set**, in three tabs: **Mixer**, **Songs** and **Room**. On a phone these four (Chat, Mixer, Songs, Room) are buttons along the bottom instead.
+
+If Ableton is not open, the page still opens. You can chat and plan, and a list of changes that adds tracks can be saved as an Ableton file instead of applied. See [weekly-workflow.md](Weekly-Workflow).
 
 ## After you change RigLink
 
-Live loads RigLink once, when it starts. If you edit anything in `ableton_script/RigLink/` (or pull an update that does), quit and reopen Live. Edits to the app and to `rig.py` need no restart. See [Troubleshooting](Troubleshooting).
+Ableton loads RigLink once, when it starts. If you edit anything in `ableton_script/RigLink/` (or pull an update that does), quit and reopen Ableton. Edits to the app and to `rig.py` need no restart. See [troubleshooting.md](Troubleshooting).
 
 ## Where it keeps things
 
 | What | Where |
 | --- | --- |
-| Room memory, mixer folder moves, key choices | `~/.holysound/room.json`, `~/.holysound/folders.json` |
+| Room memory | `~/.holysound/room.json` |
+| Mixer folder moves, and which tracks change with the song key | `~/.holysound/folders.json` |
+| Each song's own mix and its checkpoints | `~/.holysound/song_mixes.json` |
 | Folders you have imported (so you need not import them again) | `~/.holysound/imports.json` |
 | Parts mixed from several stems | `~/Music/Holy Sound/Parts/<song>/<part>.wav` |
 
 Setting `HOLYSOUND_HOME` moves the `.holysound` files, and puts the mixed parts under `$HOLYSOUND_HOME/Parts`. Your original stems are never changed or written into.
 
-Next: [Weekly workflow](Weekly-Workflow).
+Next: [weekly-workflow.md](Weekly-Workflow).

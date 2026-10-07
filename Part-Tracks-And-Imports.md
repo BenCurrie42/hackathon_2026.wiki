@@ -1,6 +1,6 @@
 # Part tracks, imports, key and transpose
 
-How audio gets from a folder of stems onto the church's fixed part tracks, and how a song's key and mix are handled afterwards. Written for developers; the volunteer view is [Weekly workflow](Weekly-Workflow). The rules below are also in CLAUDE.md under "Track layout rules" and are checked by `TrackLayoutGuardTest`.
+How audio gets from a folder of stems onto the church's fixed part tracks, and how a song's key and mix are handled afterwards. Written for developers; the volunteer view is [Weekly workflow](Weekly-Workflow). The rules below are also in [CLAUDE.md](https://github.com/BenCurrie42/hackathon_2026/blob/main/CLAUDE.md) under "Track layout rules" and are checked by `TrackLayoutGuardTest`.
 
 ## Why part tracks
 
@@ -11,7 +11,7 @@ Rules to keep when changing imports (these hold in `import_part`, `rig.py song i
 1. Every song uses the same part tracks. Never a track per stem.
 2. The model cannot create stem sprawl: `import_audio` is not a proposable action; `import_part` is, and it creates a missing part track itself.
 3. Playback tracks have No Input. RigLink's `create_audio_track` sets it; live sources set input explicitly afterwards.
-4. A song's own mix lives in its clips (clip gain, and the clip activator via `set_clip_active`). Faders are the live mix shared by every song; muting silences a track in every song.
+4. A song's own mix lives in its clips (clip gain, and the clip activator via `set_clip_active`); Live applies both when the song starts, app open or not. Faders, pan, mute and sends belong to the track, so they are per song only through the app (`app/song_mixes.py`, see [Per-song mix](#per-song-mix)); with no song picked, or the app closed, they are shared by every song.
 
 ## `app/parts.py`
 
@@ -52,7 +52,7 @@ flowchart TD
 
 ## `app/tidy.py`: folding an old set
 
-`tidy(ex)` (action `tidy_into_parts`, CLI `rig.py track tidy [--yes]`) reads the open set (`get_snapshot`, `list_scenes`, `song_files`) and for each song and part: drops sources that are switched off or on a muted track (timecode stays, muted on purpose), mixes the rest, deletes the part track's own old clip in that song, imports the result with `name=<part>` and the baked-in gain (clip gain plus the old fader). Songs with no sound left in a part get the new clip switched off with `set_clip_active`. After each song it reapplies the song's transpose, skipping tracks that keep their key. At the end it sets each part track's fader to 0 dB, copies the output of the stem tracks that fed it, deletes the emptied stem tracks (highest index first), and returns sentences, including a list of effects that were not carried over. It is destructive and long-running; it is tagged `destructive` and is not transactional.
+`tidy(ex, assign)` (action `tidy_into_parts`, CLI `rig.py track tidy [--assign ...] [--yes]`) reads the open set (`get_snapshot`, `list_scenes`, `song_files`) and groups each song's clips by part: `assign` (`(song or None, track, part)`, for tracks named after a singer) wins, then `parts.part_for(track name)`, else the track keeps its own name. For each song and part it drops sources that are switched off or on a muted track (timecode stays, muted on purpose), mixes the rest, deletes the part track's own old clip in that song, imports the result with `name=<part>` and the baked-in gain (clip gain plus the old fader, clamped to -70..+24 dB). Songs with no sound left in a part get the new clip switched off with `set_clip_active`. After each song it reapplies the song's transpose, skipping tracks that keep their key. At the end it sets each part track's fader to 0 dB, copies the output of the stem tracks that fed it when that was not Main, deletes the emptied stem tracks (highest index first), and returns sentences, including a list of effects that were not carried over. It is destructive and long-running; it is tagged `destructive` and is not transactional.
 
 ## `app/song_key.py`: key guess
 
@@ -64,7 +64,10 @@ One-song sets from Washed, MultiTracks and similar: every stem laid out in Arran
 
 ## Per-song mix
 
-`set_clip_gain` (existing) and `set_clip_active` (new) edit one song's clip. Snapshot clip rows carry `active`; the assistant's session notes mark a clip "OFF in this song". The mixer's **Song mix** picker (see [Frontend](Frontend)) calls both through `/api/live`. `delete_clip` empties a slot (used by tidy).
+Two layers:
+
+- **In the clips.** `set_clip_gain` and `set_clip_active` edit one song's clip; Live applies both when the song starts, with or without the app. Snapshot clip rows carry `active`; the assistant's session notes mark a clip "OFF in this song". The mixer toggles a part per song through `/api/live` (`set_clip_active` is on its whitelist). `delete_clip` empties a slot (used by tidy).
+- **On the tracks, through the app.** Faders, pan, mute and sends belong to the track. `app/song_mixes.py` (`SongMixMemory`, `~/.holysound/song_mixes.json`) keeps them per song by song and track name, puts them back when a song is picked in the mixer's **Song mix** picker or starts playing, and keeps up to 20 named checkpoints per song. Solo and the Master fader are not kept. Endpoint and behaviour: [web-server-api.md](Web-Server-API) (`/api/song-mix`); picker: [frontend.md](Frontend).
 
 ## Transpose that keeps tempo
 

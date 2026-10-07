@@ -25,7 +25,13 @@ How the code works, module by module.
 | [Web server API](Web-Server-API) | `app/server.py` endpoints, shared Live connection, `fake_live` |
 | [Assistant and actions](Assistant-And-Actions) | Conversation loop, providers, every proposable action |
 | [Audio analysis and memory](Audio-Analysis-And-Memory) | WAV/AIFF reading, song maps, room memory, mixer folders and key choices |
-| [Frontend](Frontend) | `app/static/`: chat, action cards, mixer, song mix |
+| [Frontend](Frontend) | `app/static/`: chat, change slip, console mixer, channel drawer, song mix |
 | [Testing and development](Testing-And-Development) | Setup, test suite, Live dev loop, release process |
 
 New to the code: read Architecture, then whichever backend you are touching.
+
+## Planning
+
+| Page | Covers |
+| --- | --- |
+| [Holy Sound for Agents of Flourishing](Agents-Of-Flourishing) | What to add so it reads as an agent for the Gloo Challenge 1 judges, ranked |

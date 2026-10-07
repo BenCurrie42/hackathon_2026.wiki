@@ -1,6 +1,6 @@
 # Ableton format notes
 
-The `.als` format is undocumented and version-specific. This project's rule: **only facts verified empirically against real files on the developer's machine go in the list.** Do not add from training data or plausible inference. The list, with the evidence, is in [CLAUDE.md](https://github.com/BenCurrie42/hackathon_2026/blob/main/CLAUDE.md) in the repo; this page is a map to it, not a second copy. CLAUDE.md is the source of truth if the two ever disagree.
+The `.als` format is undocumented and version-specific. This project's rule: **only facts verified empirically against real files on the developer's machine go in the list.** Do not add from training data or plausible inference. The list, with the evidence, is in [CLAUDE.md](https://github.com/BenCurrie42/hackathon_2026/blob/main/CLAUDE.md); this page is a map to it, not a second copy. CLAUDE.md is the source of truth if the two ever disagree.
 
 ## Where to look in CLAUDE.md
 
@@ -12,7 +12,7 @@ The `.als` format is undocumented and version-specific. This project's rule: **o
 | Devices come from Live's own preset files | The `.adv` library, and how inserting a device works. |
 | Vendor sets (read only) | Live 8 vendor sets (Washed `MultiTrack.als`): tracks, locators, Live 8 versus Live 12 sample paths and tempo. Read by `app/vendor_set.py`. |
 | Hard invariants | The seven rules that, if broken, corrupt a set (pointee ID pool, `NextPointeeId`, send lists, track IDs, routing strings, the `<Ableton>` header, `LomId`). |
-| Track layout rules | Part tracks, `import_part`, No Input, per-song mix in clips. These are app rules, not file facts. |
+| Track layout rules | Part tracks, `import_part`, No Input, per-song mix in clips (and per-song faders through the app). These are app rules, not file facts; see [part-tracks-and-imports.md](Part-Tracks-And-Imports). |
 | Working notes | What was learned from the live Live API (for example, transposing an unwarped clip also changes its speed, so transposed clips are warped with Complex Pro and pinned 1:1). |
 
 ## The short version

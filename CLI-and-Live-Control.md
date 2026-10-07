@@ -45,7 +45,7 @@ Commands that take a `TRACK` accept a name, a 1-based number, or a return letter
 | `track add` | `[NAME]`, `--midi`, `--return` | Appends a track. `--midi` and `--return` together fails. An audio track made this way has No Input (RigLink sets it). | `uv run rig.py track add "Click"` / `track add Reverb --return` |
 | `track rename` | `TRACK NAME` | | `uv run rig.py track rename 3 "Lead Vocal"` |
 | `track color` | `TRACK NAME` | Colour is one of `TRACK_COLORS`: red, orange, yellow, green, teal, blue, purple, pink, grey (RGB ints). Live snaps to the nearest palette colour and recolours clips. Case-insensitive. | `uv run rig.py track color Click blue` |
-| `track tidy` | `[--yes]` | Rebuilds every song on the part tracks (Drums, Keys, BGVs...) and deletes the per-stem tracks they replace. Keeps how each song sounds (clip gain and old faders baked in, part faders end at 0 dB, transposed songs stay transposed). Mixed parts go under `~/Music/Holy Sound/Parts`. Asks "Saved a copy first?" unless `--yes`. Effects and sends on the old tracks are not carried over, and the output says which. Changes the open set; many undo steps. | `uv run rig.py track tidy` |
+| `track tidy` | `[--assign "Song:Track=Part"]... [--yes]` | Rebuilds every song on the part tracks (Drums, Keys, BGVs...) and deletes the per-stem tracks they replace. Keeps how each song sounds (clip gain and old faders baked in, part faders end at 0 dB, transposed songs stay transposed). Mixed parts go under `~/Music/Holy Sound/Parts`. Asks "Saved a copy first?" unless `--yes`. Effects and sends on the old tracks are not carried over; the output lists the effects. Changes the open set; many undo steps. `--assign` names the part for a track whose name says nothing about it (a singer's name); `"Track=Part"` without a song applies in every song. | `uv run rig.py track tidy --assign "Washed:Chloe Gall=Lead Vocal"` |
 | `track delete` | `TRACK` | Works on returns too. Undo in Live with Cmd+Z. | `uv run rig.py track delete "Old Pad"` |
 
 ### `route`
@@ -136,8 +136,8 @@ flowchart TD
 Steps, in order:
 
 1. **Validate folder.** Not a directory -> "There's no folder at ...". No files -> "There are no audio files in ...".
-2. **Stem discovery.** Non-recursive; files whose suffix (casefolded) is in `AUDIO_SUFFIXES = {.wav, .aif, .aiff, .flac, .mp3}`, sorted by path. Sort order is track creation order.
-3. **`--only` selection** (`_select_stems`). Each pattern is an `fnmatch` glob against the file stem, case-insensitive. Results are concatenated **in pattern order** (deduplicated), so `--only` also controls track order. A pattern with no match aborts and lists the stems found.
+2. **Stem discovery.** Non-recursive; files whose suffix (casefolded) is in `AUDIO_SUFFIXES = {.wav, .aif, .aiff, .flac, .mp3}`, sorted by path. Track creation order is part order (step 9), not file order.
+3. **`--only` selection** (`_select_stems`). Each pattern is an `fnmatch` glob against the file stem, case-insensitive. Results are concatenated **in pattern order** (deduplicated), so `--only` also sets the order of stems within a mixed part. A pattern with no match aborts and lists the stems found.
 4. **Song name.** `--name`, else the folder name.
 5. **Level matching** (`_level_match_gains`, skipped with `--keep-levels`, in which case `gain=None` is sent and RigLink leaves clip gain alone). Runs **before connecting to Live**, so a slow or failing measurement never leaves a half-built set.
    1. `stem_level(path)` for every stem (see [stem_level.py](#stem_levelpy)).
@@ -197,7 +197,7 @@ Note: `app/audio_files.py` and `app/song_map.py` measure loudness differently; s
 
 `fader = -10*log10(n) - PEAK_MARGIN_DB` (`PEAK_MARGIN_DB = 3.0`, headroom for hits that coincide), rounded to the nearest 0.5 dB. `n < 1` -> `0.0`.
 
-| Stems | Fader (dB) |
+| n | Fader (dB) |
 | --- | --- |
 | 1 | -3.0 |
 | 4 | -9.0 |
