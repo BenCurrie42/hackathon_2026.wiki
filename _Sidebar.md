@@ -16,10 +16,12 @@
 - [RigLink](RigLink)
 - [Web server API](Web-Server-API)
 - [Assistant and actions](Assistant-And-Actions)
+- [MCP server](MCP-Server)
 - [Audio analysis and memory](Audio-Analysis-And-Memory)
 - [Frontend](Frontend)
 - [Testing and development](Testing-And-Development)
 
 **Planning**
 
+- [Agent build document](Agent-Build-Document)
 - [Holy Sound for Agents of Flourishing](Agents-Of-Flourishing)
